@@ -1,0 +1,32 @@
+# Temporary: runs the Playwright tests for PR #42. Not meant to be merged.
+name: E2E check (PR 42)
+
+on:
+  push:
+    branches: [tmp/e2e-check-pr-42]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [with-fix, without-fix]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - name: Put back the chat component from before the fix
+        if: matrix.code == 'without-fix'
+        run: |
+          git fetch --depth=1 origin main
+          git checkout FETCH_HEAD -- app/components/ChatHome.tsx
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --reporter=list
