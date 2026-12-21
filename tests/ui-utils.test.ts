@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { slugify, externalLinkProps } from "../lib/ui-utils";
+import { slugify, externalLinkProps, chatErrorMessage } from "../lib/ui-utils";
 
 describe("slugify", () => {
   it("converts basic text to lowercase slug", () => {
@@ -61,4 +61,28 @@ describe("externalLinkProps", () => {
   it("returns empty object for anchor links", () => {
     expect(externalLinkProps("#section")).toEqual({});
   });
+});
+
+describe("chatErrorMessage", () => {
+  it.each([
+    "Too many requests. Please try again in a minute.",
+    "The AI service is rate limited. Please try again in a moment.",
+  ])("asks the visitor to wait for: %s", (error) => {
+    expect(chatErrorMessage(error)).toMatch(/too many requests.*wait a moment/i);
+  });
+
+  it.each([
+    "Too many messages (max 50)",
+    "Request body too large",
+    "Message 2 exceeds maximum length (4000 characters)",
+  ])("suggests a new chat for: %s", (error) => {
+    expect(chatErrorMessage(error)).toMatch(/refresh the page/i);
+  });
+
+  it.each(["Failed to fetch", "<html>502 Bad Gateway</html>", ""])(
+    "falls back to a general message for: %s",
+    (error) => {
+      expect(chatErrorMessage(error)).toBe("Something went wrong — please try again.");
+    },
+  );
 });
