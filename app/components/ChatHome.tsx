@@ -34,7 +34,7 @@ import {
   FOOTER_LINK_CLASS,
   CONTACT_LINK_CLASS,
 } from "../../lib/constants";
-import { externalLinkProps } from "../../lib/ui-utils";
+import { chatErrorMessage, externalLinkProps } from "../../lib/ui-utils";
 
 // ─── Markdown Text Wrapper ──────────────────────────────────────────────────
 
@@ -94,6 +94,16 @@ function MessageThinking() {
   return show ? <ThinkingDots /> : null;
 }
 
+/** Inside AssistantMessage — explains a failed reply, which otherwise renders as a blank bubble. */
+function MessageError() {
+  const error = useMessage((m) =>
+    m.role === "assistant" && m.status.type === "incomplete" && m.status.reason === "error"
+      ? chatErrorMessage(String(m.status.error))
+      : null,
+  );
+  return error ? <p className="text-red-700 dark:text-red-300">{error}</p> : null;
+}
+
 /** Thread-level — standalone bubble shown when running but no assistant message exists yet. */
 function ThreadThinking() {
   const isRunning = useAuiState((s) => s.thread.isRunning);
@@ -146,6 +156,7 @@ function AssistantMessage() {
             }}
           />
           <MessageThinking />
+          <MessageError />
         </div>
         <ActionBarPrimitive.Root className="flex gap-1 opacity-100 sm:opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <ActionBarPrimitive.Copy asChild>

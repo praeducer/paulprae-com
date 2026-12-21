@@ -41,6 +41,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Removed duplicate security headers from proxy (vercel.json handles at CDN level)
 - Consolidated plan files: deleted 11 completed plans + 2 redundant docs (~3,800 lines removed)
 
+### Fixed
+
+- Failed chat replies (rate limit, oversized chat, server errors) show a message instead of a blank bubble
+
 ### Removed
 
 - Static export mode (`output: 'export'`)
