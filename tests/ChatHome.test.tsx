@@ -8,8 +8,13 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, vi, beforeAll } from "vitest";
-import type { ReactNode } from "react";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import type { ComponentType, ReactNode } from "react";
+
+// Assistant message the mocked thread renders; null keeps the thread empty.
+const thread = vi.hoisted(() => ({
+  assistantMessage: null as { role: string; status: object; content: object[] } | null,
+}));
 
 // SiteNav calls usePathname() — provide a mock for the test environment.
 vi.mock("next/navigation", () => ({
@@ -34,7 +39,8 @@ vi.mock("@assistant-ui/react", () => {
       Root: Passthrough,
       Viewport: Passthrough,
       Empty: Passthrough,
-      Messages: () => null,
+      Messages: ({ components }: { components: { AssistantMessage: ComponentType } }) =>
+        thread.assistantMessage ? <components.AssistantMessage /> : null,
       ViewportFooter: Passthrough,
       ScrollToBottom: Passthrough,
     },
@@ -56,10 +62,14 @@ vi.mock("@assistant-ui/react", () => {
     },
     useComposer: (selector?: (state: { text: string }) => unknown) =>
       selector ? selector({ text: "" }) : { text: "" },
-    useMessage: (selector?: (state: Record<string, unknown>) => unknown) =>
-      selector
-        ? selector({ role: "assistant", status: { type: "complete" }, content: [] })
-        : { role: "assistant", status: { type: "complete" }, content: [] },
+    useMessage: (selector?: (state: object) => unknown) => {
+      const message = thread.assistantMessage ?? {
+        role: "assistant",
+        status: { type: "complete" },
+        content: [],
+      };
+      return selector ? selector(message) : message;
+    },
     useAuiState: (
       selector?: (state: { thread: { isRunning: boolean; messages: never[] } }) => unknown,
     ) =>
@@ -133,5 +143,40 @@ describe("ChatHome", () => {
       expect(link.getAttribute("href")).toBe(BOOK_INTERVIEW_URL);
       expect(link.getAttribute("target")).toBe("_blank");
     }
+  });
+});
+
+describe("ChatHome failed replies", () => {
+  beforeEach(() => {
+    thread.assistantMessage = null;
+  });
+
+  // When /api/chat fails, assistant-ui adds an assistant message with no content
+  // and puts the response body in status.error.
+  const failWith = (error: string) => {
+    thread.assistantMessage = {
+      role: "assistant",
+      status: { type: "incomplete", reason: "error", error },
+      content: [],
+    };
+  };
+
+  it("tells the visitor to wait when the rate limit is hit", () => {
+    failWith("Too many requests. Please try again in a minute.");
+    const { getByText } = render(<ChatHome mode="chat" />);
+    expect(getByText(/too many requests.*please wait a moment and try again/i)).toBeTruthy();
+  });
+
+  it("shows a general message for other errors without leaking the raw text", () => {
+    failWith("<html>500 Internal Server Error</html>");
+    const { getByText, queryByText } = render(<ChatHome mode="chat" />);
+    expect(getByText(/something went wrong.*please try again/i)).toBeTruthy();
+    expect(queryByText(/Internal Server Error/)).toBeNull();
+  });
+
+  it("shows no error on a completed reply", () => {
+    thread.assistantMessage = { role: "assistant", status: { type: "complete" }, content: [] };
+    const { queryByText } = render(<ChatHome mode="chat" />);
+    expect(queryByText(/try again/i)).toBeNull();
   });
 });
