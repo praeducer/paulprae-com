@@ -129,4 +129,36 @@ test.describe("chat interaction", () => {
       timeout: 5_000,
     });
   });
+
+  test("hitting the rate limit shows a message instead of a blank reply", async ({ page }) => {
+    await page.route("**/api/chat", (route) =>
+      route.fulfill({
+        status: 429,
+        contentType: "text/plain;charset=UTF-8",
+        body: "Too many requests. Please try again in a minute.",
+      }),
+    );
+
+    await page.goto("/");
+    const composer = page.getByRole("textbox", { name: "Chat message" });
+    await composer.fill("Tell me about Paul's experience");
+    await composer.press("Enter");
+
+    await expect(
+      page.getByText("Too many requests — please wait a moment and try again."),
+    ).toBeVisible({ timeout: 10_000 });
+  });
+
+  test("a failed connection shows a general error message", async ({ page }) => {
+    await page.route("**/api/chat", (route) => route.abort());
+
+    await page.goto("/");
+    const composer = page.getByRole("textbox", { name: "Chat message" });
+    await composer.fill("Tell me about Paul's experience");
+    await composer.press("Enter");
+
+    await expect(page.getByText("Something went wrong — please try again.")).toBeVisible({
+      timeout: 10_000,
+    });
+  });
 });
