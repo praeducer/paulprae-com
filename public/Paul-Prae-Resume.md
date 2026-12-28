@@ -127,7 +127,7 @@ Graduated Cum Laude | Dean's List | HOPE Scholarship
 
 ### [Modular Earth](https://github.com/Modular-Earth-LLC)
 
-Not-for-profit organization building free, open-source AI agents to help working-class entrepreneurs generate wealth. Active projects include a career assistant and a financial advisor built on local-first, privacy-preserving architectures using Ollama, open-weight LLMs, and NVIDIA GPU hardware (RTX 4090/5090). Vision: deploy AI-as-a-public-service in local libraries across the United States.
+Mission-driven company building free, open-source AI agents to help working-class entrepreneurs generate wealth. Active projects include a career assistant and a financial advisor built on local-first, privacy-preserving architectures using Ollama, open-weight LLMs, and NVIDIA GPU hardware (RTX 4090/5090). Vision: deploy AI-as-a-public-service in local libraries across the United States.
 
 ---
 

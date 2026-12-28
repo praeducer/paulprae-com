@@ -97,7 +97,7 @@
   {
     "category": "achievement",
     "title": "Personal AI Infrastructure — GPU Hardware and Local LLM Stack",
-    "content": "Runs local AI development infrastructure on NVIDIA consumer GPU hardware including RTX 4090 and RTX 5090 workstations. Uses the hardware for local Large Language Model (LLM) development with Ollama, LM Studio, and Open WebUI running open-source models from the Mistral, Qwen, Llama, and DeepSeek families. Also deploys on AWS and Azure cloud GPU instances for production ML workloads. This personal infrastructure supports Paul's Modular Earth nonprofit AI projects and ongoing AI engineering experimentation. SCOPE: This is Paul's personal development hardware, not a professional engagement. Mention when relevant to candidate-role GPU credibility context.",
+    "content": "Runs local AI development infrastructure on NVIDIA consumer GPU hardware including RTX 4090 and RTX 5090 workstations. Uses the hardware for local Large Language Model (LLM) development with Ollama, LM Studio, and Open WebUI running open-source models from the Mistral, Qwen, Llama, and DeepSeek families. Also deploys on AWS and Azure cloud GPU instances for production ML workloads. This personal infrastructure supports Paul's Modular Earth AI projects and ongoing AI engineering experimentation. SCOPE: This is Paul's personal development hardware, not a professional engagement. Mention when relevant to candidate-role GPU credibility context.",
     "tags": ["gpu", "nvidia", "rtx-4090", "rtx-5090", "ollama", "llm", "local-ai", "modular-earth"],
     "relatedPositions": ["Principal AI Engineer & Architect, Founder at Modular Earth"],
     "confidence": "verified",
