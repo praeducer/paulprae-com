@@ -43,7 +43,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Failed chat replies (rate limit, oversized chat, server errors) show a message instead of a blank bubble
+- Failed chat replies show a friendly recovery card with keyboard-accessible retry and a resume fallback; oversized chats explain how to start over, partial replies stay readable, and request deadlines no longer reset on rerenders
 
 ### Removed
 

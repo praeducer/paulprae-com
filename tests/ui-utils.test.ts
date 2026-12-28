@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { slugify, externalLinkProps, chatErrorMessage } from "../lib/ui-utils";
+import { slugify, externalLinkProps, chatErrorDetails } from "../lib/ui-utils";
 
 describe("slugify", () => {
   it("converts basic text to lowercase slug", () => {
@@ -63,12 +63,13 @@ describe("externalLinkProps", () => {
   });
 });
 
-describe("chatErrorMessage", () => {
+describe("chatErrorDetails", () => {
   it.each([
     "Too many requests. Please try again in a minute.",
     "The AI service is rate limited. Please try again in a moment.",
   ])("asks the visitor to wait for: %s", (error) => {
-    expect(chatErrorMessage(error)).toMatch(/too many requests.*wait a moment/i);
+    expect(chatErrorDetails(error).recovery).toBe("retry");
+    expect(chatErrorDetails(error).title).toBe("A quick breather.");
   });
 
   it.each([
@@ -76,13 +77,18 @@ describe("chatErrorMessage", () => {
     "Request body too large",
     "Message 2 exceeds maximum length (4000 characters)",
   ])("suggests a new chat for: %s", (error) => {
-    expect(chatErrorMessage(error)).toMatch(/refresh the page/i);
+    expect(chatErrorDetails(error).recovery).toBe("new-chat");
+    expect(chatErrorDetails(error).description).toContain("Starting over clears this conversation");
   });
 
-  it.each(["Failed to fetch", "<html>502 Bad Gateway</html>", ""])(
-    "falls back to a general message for: %s",
-    (error) => {
-      expect(chatErrorMessage(error)).toBe("Something went wrong — please try again.");
-    },
-  );
+  it.each([
+    "Failed to fetch",
+    "<html>502 Bad Gateway</html>",
+    "",
+    "Private: too many messages (max 50)",
+    "Your credit balance is too low to access the Anthropic API.",
+  ])("falls back to a general message for: %s", (error) => {
+    expect(chatErrorDetails(error).title).toBe("A little plot twist.");
+    expect(JSON.stringify(chatErrorDetails(error))).not.toContain("502");
+  });
 });

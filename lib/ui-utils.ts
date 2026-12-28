@@ -27,19 +27,48 @@ export function externalLinkProps(href?: string): {
   return { target: "_blank", rel: "noopener noreferrer" };
 }
 
-/**
- * Turn a failed /api/chat request into a message for the visitor.
- *
- * The AI SDK transport drops the HTTP status and keeps only the response body as
- * the error text, so this matches the wording used in app/api/chat/route.ts.
- * Unknown errors get a general message, so raw error pages are never shown.
- */
-export function chatErrorMessage(error: string): string {
-  if (/too many requests|rate limited/i.test(error)) {
-    return "Too many requests — please wait a moment and try again.";
+/** Only these known route responses get special recovery advice; never display raw errors. */
+export function chatErrorDetails(error: string): {
+  title: string;
+  description: string;
+  recovery: "retry" | "new-chat";
+} {
+  if (
+    /^(Too many requests\. Please try again in a minute\.|The AI service is rate limited\. Please try again in a moment\.)$/i.test(
+      error,
+    )
+  ) {
+    return {
+      title: "A quick breather.",
+      description:
+        "Lots of good questions! Please wait a minute before trying again. Paul's resume is always here to explore.",
+      recovery: "retry",
+    };
   }
-  if (/too many messages|too large|maximum length/i.test(error)) {
-    return "This chat has grown too long — please refresh the page to start a new one.";
+  if (
+    /^(Too many messages \(max \d+\)|Request body too large|Message \d+ exceeds maximum length \(\d+ characters\))$/i.test(
+      error,
+    )
+  ) {
+    return {
+      title: "Time for a fresh page.",
+      description:
+        "This chat has reached its size limit. Copy anything you'd like to keep, then start a new chat with a shorter message. Starting over clears this conversation.",
+      recovery: "new-chat",
+    };
   }
-  return "Something went wrong — please try again.";
+  if (error === "timeout") {
+    return {
+      title: "That took the scenic route.",
+      description:
+        "The reply took too long, so I stopped waiting. You can try again without retyping your question.",
+      recovery: "retry",
+    };
+  }
+  return {
+    title: "A little plot twist.",
+    description:
+      "I couldn't finish that reply. Try again, or take the scenic route through Paul's resume.",
+    recovery: "retry",
+  };
 }

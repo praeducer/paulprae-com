@@ -2,6 +2,7 @@
 
 import { useMemo, useCallback, useState, useEffect } from "react";
 import { useChat } from "@ai-sdk/react";
+import { usePathname } from "next/navigation";
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -17,6 +18,7 @@ import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import remarkGfm from "remark-gfm";
 import SiteNav from "./SiteNav";
 import QuickActions from "./QuickActions";
+import ChatError, { recoveryButtonClass } from "./ChatError";
 import { CopyIcon, ReloadIcon, SendIcon, ArrowDownIcon } from "./Icons";
 import {
   MAX_MESSAGE_CHARS,
@@ -34,7 +36,7 @@ import {
   FOOTER_LINK_CLASS,
   CONTACT_LINK_CLASS,
 } from "../../lib/constants";
-import { chatErrorMessage, externalLinkProps } from "../../lib/ui-utils";
+import { chatErrorDetails, externalLinkProps } from "../../lib/ui-utils";
 
 // ─── Markdown Text Wrapper ──────────────────────────────────────────────────
 
@@ -94,14 +96,45 @@ function MessageThinking() {
   return show ? <ThinkingDots /> : null;
 }
 
-/** Inside AssistantMessage — explains a failed reply, which otherwise renders as a blank bubble. */
+/** Keep keyboard users at the composer when a recovery button unmounts. */
+function focusComposer() {
+  document.querySelector<HTMLTextAreaElement>('[aria-label="Chat message"]')?.focus();
+}
+
+/** Explains a failed reply without exposing raw transport or provider errors. */
 function MessageError() {
+  const pathname = usePathname();
   const error = useMessage((m) =>
     m.role === "assistant" && m.status.type === "incomplete" && m.status.reason === "error"
-      ? chatErrorMessage(String(m.status.error))
+      ? String(m.status.error)
       : null,
   );
-  return error ? <p className="text-red-700 dark:text-red-300">{error}</p> : null;
+  const isLast = useMessage((m) => m.isLast);
+  if (error === null) return null;
+  const { recovery } = chatErrorDetails(error);
+  return (
+    <ChatError error={error}>
+      {recovery === "new-chat" ? (
+        <a
+          href={pathname}
+          className={`${recoveryButtonClass} bg-blue-700 text-white hover:bg-blue-800`}
+        >
+          Start a new chat
+        </a>
+      ) : isLast ? (
+        <ActionBarPrimitive.Reload asChild>
+          <button
+            type="button"
+            onClick={focusComposer}
+            className={`${recoveryButtonClass} bg-blue-700 text-white hover:bg-blue-800`}
+          >
+            <ReloadIcon className="h-4 w-4" />
+            Try again
+          </button>
+        </ActionBarPrimitive.Reload>
+      ) : null}
+    </ChatError>
+  );
 }
 
 /** Thread-level — standalone bubble shown when running but no assistant message exists yet. */
@@ -146,40 +179,53 @@ function UserMessage() {
 }
 
 function AssistantMessage() {
+  const failed = useMessage(
+    (m) => m.role === "assistant" && m.status.type === "incomplete" && m.status.reason === "error",
+  );
+  const hasText = useMessage((m) =>
+    m.content.some((p) => p.type === "text" && p.text.trim().length > 0),
+  );
+  const isRunning = useMessage((m) => m.status?.type === "running");
   return (
     <MessagePrimitive.Root className="chat-message-in flex justify-start group mb-5">
-      <div className="max-w-[80%] space-y-2">
-        <div className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-900 prose prose-sm prose-slate max-w-none prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2 prose-p:my-2 prose-ul:my-2 prose-li:my-0.5 prose-table:border-collapse prose-th:border prose-th:border-slate-300 prose-th:px-3 prose-th:py-1.5 prose-th:text-left prose-td:border prose-td:border-slate-300 prose-td:px-3 prose-td:py-1.5 dark:bg-slate-800/80 dark:text-slate-100 dark:prose-invert dark:prose-th:border-slate-600 dark:prose-td:border-slate-600 overflow-x-auto">
-          <MessagePrimitive.Content
-            components={{
-              Text: MarkdownText,
-            }}
-          />
-          <MessageThinking />
-          <MessageError />
-        </div>
-        <ActionBarPrimitive.Root className="flex gap-1 opacity-100 sm:opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          <ActionBarPrimitive.Copy asChild>
-            <button
-              type="button"
-              title="Copy to clipboard"
-              className={actionButtonClass}
-              aria-label="Copy message"
-            >
-              <CopyIcon className="h-4 w-4" />
-            </button>
-          </ActionBarPrimitive.Copy>
-          <ActionBarPrimitive.Reload asChild>
-            <button
-              type="button"
-              title="Regenerate response"
-              className={actionButtonClass}
-              aria-label="Regenerate response"
-            >
-              <ReloadIcon className="h-4 w-4" />
-            </button>
-          </ActionBarPrimitive.Reload>
-        </ActionBarPrimitive.Root>
+      <div className="min-w-0 max-w-full space-y-2 sm:max-w-[85%]">
+        {(isRunning || hasText) && (
+          <div className="rounded-2xl bg-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-900 prose prose-sm prose-slate max-w-none prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2 prose-p:my-2 prose-ul:my-2 prose-li:my-0.5 prose-table:border-collapse prose-th:border prose-th:border-slate-300 prose-th:px-3 prose-th:py-1.5 prose-th:text-left prose-td:border prose-td:border-slate-300 prose-td:px-3 prose-td:py-1.5 dark:bg-slate-800/80 dark:text-slate-100 dark:prose-invert dark:prose-th:border-slate-600 dark:prose-td:border-slate-600 overflow-x-auto">
+            <MessagePrimitive.Content
+              components={{
+                Text: MarkdownText,
+              }}
+            />
+            <MessageThinking />
+          </div>
+        )}
+        <MessageError />
+        {hasText && (
+          <ActionBarPrimitive.Root className="flex gap-1 opacity-100 sm:opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+            <ActionBarPrimitive.Copy asChild>
+              <button
+                type="button"
+                title="Copy to clipboard"
+                className={actionButtonClass}
+                aria-label="Copy message"
+              >
+                <CopyIcon className="h-4 w-4" />
+              </button>
+            </ActionBarPrimitive.Copy>
+            {!failed && (
+              <ActionBarPrimitive.Reload asChild>
+                <button
+                  type="button"
+                  title="Regenerate response"
+                  className={actionButtonClass}
+                  aria-label="Regenerate response"
+                >
+                  <ReloadIcon className="h-4 w-4" />
+                </button>
+              </ActionBarPrimitive.Reload>
+            )}
+          </ActionBarPrimitive.Root>
+        )}
       </div>
     </MessagePrimitive.Root>
   );
@@ -259,28 +305,37 @@ export default function ChatHome({ mode = "chat" }: ChatHomeProps) {
   // unstable_useRemoteThreadListRuntime which recreates the Chat instance
   // when its internal thread ID changes, causing "Cannot read properties of
   // undefined (reading 'state')" on multi-turn conversations.
-  const chat = useChat({ transport });
+  const [requestNotice, setRequestNotice] = useState<"timeout" | "empty" | null>(null);
+  const chat = useChat({
+    transport,
+    onFinish: ({ isAbort, isError, message }) => {
+      if (!isAbort) {
+        // A 200 response with no visible text must not silently swallow a question.
+        const hasReply = message.parts.some(
+          (part) => part.type === "text" && part.text.trim().length > 0,
+        );
+        setRequestNotice(!isError && !hasReply ? "empty" : null);
+      }
+    },
+  });
   const runtime = useAISDKRuntime(chat);
 
   // Keep transport's runtime reference current (needed for model context in requests)
   transport.setRuntime(runtime);
 
-  // Stream timeout — abort after 60s if still loading with no finish.
-  // Guards against stuck-spinner UX when Anthropic is slow or the network stalls.
-  // showTimeoutError is derived: auto-hides when a new request starts so the user
-  // can retry without manually dismissing. This avoids calling setState synchronously
-  // inside the effect body (react-hooks/set-state-in-effect).
-  const [streamTimedOut, setStreamTimedOut] = useState(false);
+  // One deadline per request, not per render/token. A retry hides the notice;
+  // a completed request clears it so an old timeout cannot reappear.
+  const { stop } = chat;
   const isLoadingChat = chat.status === "submitted" || chat.status === "streaming";
-  const showTimeoutError = streamTimedOut && !isLoadingChat;
+  const showRequestNotice = requestNotice !== null && !isLoadingChat && !chat.error;
   useEffect(() => {
     if (!isLoadingChat) return;
     const timer = setTimeout(() => {
-      chat.stop();
-      setStreamTimedOut(true);
+      setRequestNotice("timeout");
+      void stop();
     }, 60_000);
     return () => clearTimeout(timer);
-  }, [isLoadingChat, chat]);
+  }, [isLoadingChat, stop]);
 
   const handleQuickAction = useCallback(
     (prompt: string) => {
@@ -430,18 +485,24 @@ export default function ChatHome({ mode = "chat" }: ChatHomeProps) {
               {/* Scroll anchor + Composer */}
               <ThreadPrimitive.ViewportFooter className="sticky bottom-0">
                 <div className="mx-auto w-full max-w-3xl px-6 pb-4">
-                  {showTimeoutError && (
-                    <p className="mb-2 text-center text-xs text-red-500 dark:text-red-400">
-                      Response timed out — please try again.{" "}
-                      <button
-                        type="button"
-                        onClick={() => setStreamTimedOut(false)}
-                        className="underline hover:no-underline focus-visible:outline-none"
-                      >
-                        Dismiss
-                      </button>
-                    </p>
-                  )}
+                  <div aria-live="polite" className={showRequestNotice ? "mb-3" : ""}>
+                    {showRequestNotice && (
+                      <ChatError error={requestNotice ?? "empty"}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRequestNotice(null);
+                            focusComposer();
+                            void chat.regenerate();
+                          }}
+                          className={`${recoveryButtonClass} bg-blue-700 text-white hover:bg-blue-800`}
+                        >
+                          <ReloadIcon className="h-4 w-4" />
+                          Try again
+                        </button>
+                      </ChatError>
+                    )}
+                  </div>
                   <ThreadPrimitive.ScrollToBottom asChild>
                     <button
                       type="button"

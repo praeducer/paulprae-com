@@ -99,17 +99,21 @@ test.describe("chat interaction", () => {
     // Mock the chat API to return a simple streaming response
     await page.route("**/api/chat", async (route) => {
       // Return a minimal AI SDK UI message stream response
-      const body = [
-        '0:{"id":"msg-1","type":"start"}',
-        '2:{"id":"msg-1","type":"text-start"}',
-        '3:{"id":"msg-1","type":"text-delta","delta":"Hello! I\'m Paul\'s AI assistant."}',
-        '4:{"id":"msg-1","type":"text-end"}',
-        '5:{"id":"msg-1","type":"end"}',
-      ].join("\n");
+      const body =
+        [
+          { type: "start", messageId: "msg-1" },
+          { type: "text-start", id: "text-1" },
+          { type: "text-delta", id: "text-1", delta: "Hello! I'm Paul's AI assistant." },
+          { type: "text-end", id: "text-1" },
+          { type: "finish" },
+        ]
+          .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+          .join("") + "data: [DONE]\n\n";
 
       await route.fulfill({
         status: 200,
         contentType: "text/event-stream; charset=utf-8",
+        headers: { "x-vercel-ai-ui-message-stream": "v1" },
         body,
       });
     });
@@ -123,6 +127,8 @@ test.describe("chat interaction", () => {
     const composer = page.locator('textarea, input[type="text"], [role="textbox"]').first();
     await composer.fill("Tell me about Paul's experience");
     await composer.press("Enter");
+
+    await expect(page.getByText("Hello! I'm Paul's AI assistant.", { exact: true })).toBeVisible();
 
     // The user message should appear in the thread
     await expect(page.locator("text=Tell me about Paul's experience")).toBeVisible({
@@ -144,9 +150,9 @@ test.describe("chat interaction", () => {
     await composer.fill("Tell me about Paul's experience");
     await composer.press("Enter");
 
-    await expect(
-      page.getByText("Too many requests — please wait a moment and try again."),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("A quick breather.", { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test("a failed connection shows a general error message", async ({ page }) => {
@@ -157,7 +163,7 @@ test.describe("chat interaction", () => {
     await composer.fill("Tell me about Paul's experience");
     await composer.press("Enter");
 
-    await expect(page.getByText("Something went wrong — please try again.")).toBeVisible({
+    await expect(page.getByText("A little plot twist.", { exact: true })).toBeVisible({
       timeout: 10_000,
     });
   });
