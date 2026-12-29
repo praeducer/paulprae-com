@@ -99,17 +99,21 @@ test.describe("chat interaction", () => {
     // Mock the chat API to return a simple streaming response
     await page.route("**/api/chat", async (route) => {
       // Return a minimal AI SDK UI message stream response
-      const body = [
-        '0:{"id":"msg-1","type":"start"}',
-        '2:{"id":"msg-1","type":"text-start"}',
-        '3:{"id":"msg-1","type":"text-delta","delta":"Hello! I\'m Paul\'s AI assistant."}',
-        '4:{"id":"msg-1","type":"text-end"}',
-        '5:{"id":"msg-1","type":"end"}',
-      ].join("\n");
+      const body =
+        [
+          { type: "start", messageId: "msg-1" },
+          { type: "text-start", id: "text-1" },
+          { type: "text-delta", id: "text-1", delta: "Hello! I'm Paul's AI assistant." },
+          { type: "text-end", id: "text-1" },
+          { type: "finish" },
+        ]
+          .map((part) => `data: ${JSON.stringify(part)}\n\n`)
+          .join("") + "data: [DONE]\n\n";
 
       await route.fulfill({
         status: 200,
         contentType: "text/event-stream; charset=utf-8",
+        headers: { "x-vercel-ai-ui-message-stream": "v1" },
         body,
       });
     });
@@ -124,9 +128,56 @@ test.describe("chat interaction", () => {
     await composer.fill("Tell me about Paul's experience");
     await composer.press("Enter");
 
+    await expect(page.getByText("Hello! I'm Paul's AI assistant.", { exact: true })).toBeVisible();
+
     // The user message should appear in the thread
     await expect(page.locator("text=Tell me about Paul's experience")).toBeVisible({
       timeout: 5_000,
     });
   });
+
+  test("hitting the rate limit shows a message instead of a blank reply", async ({ page }) => {
+    await page.route("**/api/chat", (route) =>
+      route.fulfill({
+        status: 429,
+        contentType: "text/plain;charset=UTF-8",
+        body: "Too many requests. Please try again in a minute.",
+      }),
+    );
+
+    await page.goto("/");
+    const composer = page.getByRole("textbox", { name: "Chat message" });
+    await composer.fill("Tell me about Paul's experience");
+    await composer.press("Enter");
+
+    await expect(page.getByText("A quick breather.", { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
+  });
+
+  test("a failed connection shows a general error message", async ({ page }) => {
+    await page.route("**/api/chat", (route) => route.abort());
+
+    await page.goto("/");
+    const composer = page.getByRole("textbox", { name: "Chat message" });
+    await composer.fill("Tell me about Paul's experience");
+    await composer.press("Enter");
+
+    await expect(page.getByText("A little plot twist.", { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
+  });
+});
+
+test.describe("narrow viewport", () => {
+  for (const path of ["/", "/resume", "/tools"]) {
+    test(`${path} has no horizontal overflow at 320px`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 812 });
+      await page.goto(path);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
 });
