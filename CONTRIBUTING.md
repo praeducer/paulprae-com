@@ -149,7 +149,7 @@ E2E options:
 - Full matrix: `PW_FULL_MATRIX=1 npm run test:e2e`.
 - Optional live API check: `E2E_LIVE_CHAT=1 npx playwright test e2e/live-chat.spec.ts`.
 
-CI runs lint, format, test, build, and build output validation on every PR. All must pass to merge.
+CI runs lint, format, unit tests, build, mocked Chromium E2E (`npm run test:e2e -- --workers=2`, no secrets, live chat test skipped), and build output validation on every PR. All must pass to merge.
 
 ## What NOT to Commit
 

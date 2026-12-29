@@ -13,12 +13,14 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: isCI,
-  retries: isCI ? 2 : 0,
+  // No CI retries: a flaky test must fail loudly and be fixed, not hidden.
+  retries: 0,
   workers: isCI ? 1 : undefined,
-  reporter: "html",
+  reporter: isCI ? [["list"], ["html", { open: "never" }]] : "html",
+  outputDir: "test-results/playwright",
   use: {
     baseURL,
-    trace: "on-first-retry",
+    trace: "retain-on-failure",
   },
   projects: runFullMatrix
     ? [
@@ -51,7 +53,8 @@ export default defineConfig({
     : {
         // Use production server for E2E stability.
         // Turbopack dev-mode startup has shown intermittent panics in CI/local.
-        command: `npm run build && npm run start -- --port ${port}`,
+        // PW_SKIP_BUILD=1 reuses an existing .next build (CI builds once earlier).
+        command: `${process.env.PW_SKIP_BUILD === "1" ? "" : "npm run build && "}npm run start -- --port ${port}`,
         url: baseURL,
         reuseExistingServer: !isCI,
         timeout: 240_000,

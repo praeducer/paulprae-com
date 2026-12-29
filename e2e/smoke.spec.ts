@@ -168,3 +168,16 @@ test.describe("chat interaction", () => {
     });
   });
 });
+
+test.describe("narrow viewport", () => {
+  for (const path of ["/", "/resume", "/tools"]) {
+    test(`${path} has no horizontal overflow at 320px`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 812 });
+      await page.goto(path);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});
