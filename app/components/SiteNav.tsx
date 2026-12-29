@@ -66,7 +66,7 @@ export default function SiteNav({
       ref={headerRef}
       className={`no-print ${sticky ? "sticky top-0" : "relative"} z-40 shrink-0 border-b border-slate-200/60 bg-white/95 backdrop-blur-sm dark:border-slate-700/60 dark:bg-slate-950/95`}
     >
-      <div className="mx-auto max-w-3xl px-6 py-3">
+      <div className="mx-auto max-w-3xl px-4 py-3 sm:px-6">
         <div className="flex items-baseline gap-3">
           <Link
             href="/"
@@ -78,7 +78,7 @@ export default function SiteNav({
             {SITE_SUBTITLE}
           </p>
           <nav
-            className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3"
+            className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3"
             aria-label="Site navigation"
           >
             {isChat ? (

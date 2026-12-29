@@ -7,9 +7,18 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.58 does not support ubuntu-latest (26.04) browser deps.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
@@ -38,6 +47,27 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Mocked chat E2E only: no provider secrets, live-chat env flag unset
+      # (live-chat.spec.ts is skipped). Reuses the .next build from the step above.
+      - name: E2E (mocked, Chromium)
+        run: npm run test:e2e -- --workers=2
+        env:
+          PW_SKIP_BUILD: "1"
+
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: |
+            test-results/playwright/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Validate data and resume quality
         run: npm run check:quick -- --ci
