@@ -15,7 +15,7 @@
   {
     "id": "modular-earth",
     "title": "Modular Earth",
-    "description": "Not-for-profit organization supporting free and open-source development of AI-driven applications for social good. Mission is to make wealth accessible to working-class people in an increasingly volatile job market. Active AI projects include a career assistant to help workers execute an effective go-to-market strategy and a financial assistant to help families save and invest their money. Software architectures enforce open-source, local-first, portable, decentralized design principles with portable AI architectures that minimize reliance on centralized cloud providers. Vision is to deploy AI-as-a-public-service in local libraries across the United States at no cost to individuals looking for work.",
+    "description": "Mission-driven company supporting free and open-source development of AI-driven applications for social good. Mission is to make wealth accessible to working-class people in an increasingly volatile job market. Active AI projects include a career assistant to help workers execute an effective go-to-market strategy and a financial assistant to help families save and invest their money. Software architectures enforce open-source, local-first, portable, decentralized design principles with portable AI architectures that minimize reliance on centralized cloud providers. Vision is to deploy AI-as-a-public-service in local libraries across the United States at no cost to individuals looking for work.",
     "url": "https://github.com/Modular-Earth-LLC",
     "start_date": "2022-12",
     "end_date": null,
@@ -23,7 +23,7 @@
     "technologies": ["AI", "Open Source"],
     "outcomes": [],
     "position_id": null,
-    "project_type": "nonprofit"
+    "project_type": "social-impact"
   },
   {
     "id": "career-coach-ai-assistant",

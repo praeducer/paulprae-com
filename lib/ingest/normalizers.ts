@@ -6,6 +6,7 @@
  */
 
 import { normalizeDate, normalizeDateOrNull, safeString } from "./utils.js";
+import { correctModularEarthDescription } from "./source-corrections.js";
 import type {
   CareerPosition,
   CareerEducation,
@@ -42,7 +43,10 @@ export function normalizePositions(rows: LinkedInPosition[]): CareerPosition[] {
       location: safeString(r["Location"]),
       startDate: normalizeDate(r["Started On"]),
       endDate: normalizeDateOrNull(r["Finished On"]),
-      description: safeString(r["Description"]),
+      description: correctModularEarthDescription(
+        safeString(r["Company Name"]),
+        safeString(r["Description"]),
+      ),
       highlights: [],
     }))
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
@@ -83,7 +87,10 @@ export function normalizeProjects(rows: LinkedInProject[]): CareerProject[] {
     .filter((r) => safeString(r["Title"]))
     .map((r) => ({
       title: safeString(r["Title"]),
-      description: safeString(r["Description"]),
+      description: correctModularEarthDescription(
+        safeString(r["Title"]),
+        safeString(r["Description"]),
+      ),
       url: safeString(r["Url"]) || undefined,
       startDate: normalizeDate(r["Started On"]),
       endDate: normalizeDate(r["Finished On"]) || undefined,

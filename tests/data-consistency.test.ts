@@ -233,7 +233,7 @@ describe("data consistency — career-data.json", () => {
       if (!p.startDate) return false;
       const start = new Date(p.startDate + "-01");
       // Only flag if started >18 months ago AND is not obviously a long-running project
-      // Modular Earth is a known exception (long-running nonprofit)
+      // Modular Earth is a known exception (long-running, still active)
       if (p.company === "Modular Earth") return false;
       return start < eighteenMonthsAgo;
     });
