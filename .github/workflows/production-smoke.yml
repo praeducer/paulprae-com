@@ -16,7 +16,7 @@ on:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
@@ -48,9 +48,17 @@ jobs:
         run: npm ci
 
       - name: Wait for Vercel production deployment
+        id: wait
         run: |
           # Vercel's GitHub App records a "Production" deployment on the commit.
           for ((i = 1; i <= ATTEMPTS; i++)); do
+            # A newer commit on main gets its own run; this one has nothing left to prove.
+            TIP=$(gh api "repos/$REPO/commits/main" --jq .sha) || TIP=""
+            if [ -n "$TIP" ] && [ "$TIP" != "$SHA" ]; then
+              echo "::notice::$SHA was superseded by $TIP; skipping"
+              echo "superseded=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             STATE=""
             if ID=$(gh api "repos/$REPO/deployments?sha=$SHA&per_page=100" \
               --jq '[.[] | select(.environment == "Production" and .creator.login == "vercel[bot]")][0].id // empty') \
@@ -77,9 +85,25 @@ jobs:
           INTERVAL_SECONDS: "15"
 
       - name: Smoke test production
-        run: npm run smoke
+        if: steps.wait.outputs.superseded != 'true'
+        run: |
+          STATUS=0
+          npm run smoke || STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            # Main can move mid-test, which makes the old commit's checks fail.
+            TIP=$(gh api "repos/$REPO/commits/main" --jq .sha) || TIP=""
+            if [ -n "$TIP" ] && [ "$TIP" != "$SHA" ]; then
+              echo "::notice::$SHA was superseded by $TIP during the test; its own run decides"
+              exit 0
+            fi
+          fi
+          exit "$STATUS"
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
           SMOKE_TEST_URL: https://paulprae.com
+          SMOKE_EXPECT_COMMIT: ${{ github.event.workflow_run.head_sha }}
           # 30s wait: the CDN needs time to serve the new deployment (issue #24).
           SMOKE_WAIT_SECONDS: "30"
 
@@ -98,4 +122,6 @@ jobs:
           EOF
           )"
         env:
+          # Set explicitly so the issue is still created when checkout itself failed.
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

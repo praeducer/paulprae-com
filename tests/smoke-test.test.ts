@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { _testExports } from "../scripts/smoke-test";
 import { CURRENT_EMPLOYER } from "../lib/constants";
 
-const { checkDownload, checkHttpsRedirect, checkResumePage } = _testExports;
+const { checkDownload, checkHttpsRedirect, checkReleaseCommit, checkResumePage } = _testExports;
 
 const respond = (body: string, init?: ResponseInit) =>
   vi.stubGlobal(
@@ -12,6 +12,33 @@ const respond = (body: string, init?: ResponseInit) =>
   );
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("checkReleaseCommit", () => {
+  const reply = (commit?: string, status = 200) =>
+    new Response(null, { status, headers: commit ? { "x-release-commit": commit } : {} });
+
+  it("waits for the expected commit to replace the previous one", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply("old"))
+      .mockRejectedValueOnce(new Error("reset"))
+      .mockResolvedValueOnce(reply("new"));
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await checkReleaseCommit("new", 5, 0)).passed).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["an older commit stays live", reply("old"), "live commit: old"],
+    ["the header is missing", reply(), "no x-release-commit header"],
+    ["the site is erroring", reply("new", 500), "HTTP 500"],
+  ])("fails when %s", async (_name, response, detail) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const result = await checkReleaseCommit("new", 2, 0);
+    expect(result.passed).toBe(false);
+    expect(result.detail).toContain(detail);
+  });
+});
 
 describe("checkDownload", () => {
   const check = () => checkDownload("PDF", "resume.pdf", "application/pdf", 1, "%PDF-");

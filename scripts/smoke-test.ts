@@ -9,6 +9,7 @@
  *   4. DOCX download returns 200 with correct content-type, file signature and size
  *   5. HTTP → HTTPS redirect works
  *   6. Security headers are present (HSTS, X-Frame-Options, etc.)
+ *   7. The expected commit is live (only when SMOKE_EXPECT_COMMIT is set)
  *
  * Usage:
  *   npm run smoke                                  # Test against https://paulprae.com
@@ -78,6 +79,33 @@ function sleep(ms: number): Promise<void> {
 }
 
 // ─── Checks ──────────────────────────────────────────────────────────────────
+
+/**
+ * Wait until the site serves the expected commit. Without this, every other
+ * check could pass against the previous deployment.
+ */
+async function checkReleaseCommit(
+  expected: string,
+  attempts = 30,
+  delayMs = 10_000,
+): Promise<SmokeResult> {
+  const name = "Release commit";
+  let last = "";
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const res = await fetchWithTimeout(BASE_URL, { method: "HEAD" });
+      const live = res.headers.get("x-release-commit");
+      if (res.ok && live === expected) {
+        return { name, passed: true, detail: `${expected.slice(0, 7)} is live` };
+      }
+      last = `HTTP ${res.status}, live commit: ${live ?? "(no x-release-commit header)"}`;
+    } catch (err) {
+      last = `fetch failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    if (attempt < attempts) await sleep(delayMs);
+  }
+  return { name, passed: false, detail: `expected ${expected}; ${last}` };
+}
 
 async function checkHomepage(): Promise<SmokeResult> {
   try {
@@ -394,7 +422,11 @@ async function main(): Promise<void> {
     await sleep(waitSeconds * 1000);
   }
 
-  const results: SmokeResult[] = await Promise.all([
+  // First, so the remaining checks run against the expected release.
+  const expectedCommit = process.env.SMOKE_EXPECT_COMMIT;
+  const commitResults = expectedCommit ? [await checkReleaseCommit(expectedCommit)] : [];
+
+  const siteResults: SmokeResult[] = await Promise.all([
     checkHomepage(),
     checkResumePage(),
     checkChatApiValidation(),
@@ -410,6 +442,7 @@ async function main(): Promise<void> {
     checkHttpsRedirect(),
     checkSecurityHeaders(),
   ]);
+  const results = [...commitResults, ...siteResults];
 
   // Report
   const maxName = Math.max(...results.map((r) => r.name.length));
@@ -452,6 +485,7 @@ if (isDirectRun("smoke-test")) {
 }
 
 export const _testExports = {
+  checkReleaseCommit,
   checkHomepage,
   checkResumePage,
   checkChatApiValidation,

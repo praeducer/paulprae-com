@@ -38,6 +38,7 @@ After every deployment, the smoke test (`scripts/smoke-test.ts`, run via `npm ru
 5. DOCX download returns 200, correct content-type and file signature, size > 5 KB
 6. HTTP → HTTPS redirect works
 7. Security headers present (HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy)
+8. After a release, the commit that passed CI is the one live (`X-Release-Commit` header; set `SMOKE_EXPECT_COMMIT` to check it by hand)
 
 Run locally:
 
@@ -52,7 +53,7 @@ SMOKE_TEST_URL=https://preview.vercel.app npm run smoke  # Test against preview
 
 If Vercel reports a failed deployment, or the smoke test fails, the workflow:
 
-1. Marks the run failed (the deployment stays live)
+1. Marks the run failed (nothing is rolled back; a deployment that failed to build never went live)
 2. Creates a GitHub issue with deployment context and run URL
 3. Leaves rollback as a manual operator action
 
@@ -73,6 +74,8 @@ vercel promote <deployment-url> --yes
 1. Go to [vercel.com](https://vercel.com) → Project → Deployments
 2. Find the last known-good deployment
 3. Click "..." → "Promote to Production"
+
+After an Instant Rollback, Vercel stops assigning new deployments to the production domain. Promote a deployment to resume automatic releases; until then Production Smoke fails its release commit check.
 
 ### Resume Content Rollback
 
