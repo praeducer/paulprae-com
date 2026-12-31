@@ -44,6 +44,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Production is published only by the Vercel Git integration; the failing Deploy workflow is replaced by a credential-free post-deploy smoke test
+- Security updates: Next.js 16.5.3, zod, papaparse and patched transitive packages
 - Smoke test verifies PDF/DOCX signatures, a real HTTPS redirect, the current employer and Modular Earth wording
 - Failed chat replies show a friendly recovery card with keyboard-accessible retry and a resume fallback; oversized chats explain how to start over, partial replies stay readable, and request deadlines no longer reset on rerenders
 
