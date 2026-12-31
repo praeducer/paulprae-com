@@ -3,9 +3,10 @@
  *
  * Checks:
  *   1. Homepage returns 200 and contains expected content
+ *      Resume page also shows the current employer and correct company wording
  *   2. Resume MD download matches local hash
- *   3. PDF download returns 200 with correct content-type and reasonable size
- *   4. DOCX download returns 200 with correct content-type and reasonable size
+ *   3. PDF download returns 200 with correct content-type, file signature and size
+ *   4. DOCX download returns 200 with correct content-type, file signature and size
  *   5. HTTP → HTTPS redirect works
  *   6. Security headers are present (HSTS, X-Frame-Options, etc.)
  *
@@ -21,6 +22,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import { PATHS, RESUME_FILE_BASE } from "../lib/config";
+import { CURRENT_EMPLOYER } from "../lib/constants";
 import { isDirectRun } from "../lib/script-utils";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -182,6 +184,7 @@ async function checkDownload(
   filename: string,
   expectedContentType: string,
   minSizeKB: number,
+  signature: string,
 ): Promise<SmokeResult> {
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -205,6 +208,9 @@ async function checkDownload(
 
       if (!contentType.includes(expectedContentType)) {
         issues.push(`content-type: ${contentType} (expected ${expectedContentType})`);
+      }
+      if (Buffer.from(body).subarray(0, signature.length).toString("latin1") !== signature) {
+        issues.push("invalid file signature");
       }
       if (sizeKB < minSizeKB) {
         issues.push(`size: ${sizeKB} KB (expected >= ${minSizeKB} KB)`);
@@ -232,6 +238,9 @@ async function checkDownload(
 }
 
 async function checkHttpsRedirect(): Promise<SmokeResult> {
+  if (!BASE_URL.startsWith("https://")) {
+    return { name: "HTTPS redirect", passed: true, detail: "not applicable (non-HTTPS target)" };
+  }
   const httpUrl = BASE_URL.replace("https://", "http://");
   try {
     const res = await fetchWithTimeout(httpUrl, { redirect: "manual" });
@@ -242,15 +251,6 @@ async function checkHttpsRedirect(): Promise<SmokeResult> {
         name: "HTTPS redirect",
         passed: true,
         detail: `${res.status} → ${location}`,
-      };
-    }
-
-    // Some hosts transparently upgrade without a redirect header
-    if (res.ok) {
-      return {
-        name: "HTTPS redirect",
-        passed: true,
-        detail: "transparent upgrade (no redirect header)",
       };
     }
 
@@ -323,6 +323,11 @@ async function checkResumePage(): Promise<SmokeResult> {
     const missing: string[] = [];
     if (!/Paul Prae/i.test(html)) missing.push("name");
     if (!/Professional Summary/i.test(html)) missing.push("summary section");
+    if (!html.includes(CURRENT_EMPLOYER)) missing.push("current employer");
+    if (!/Mission-driven company/i.test(html)) missing.push("Modular Earth company wording");
+    if (/not[- ]for[- ]profit organization|Modular Earth nonprofit/i.test(html)) {
+      missing.push("corrected company wording (stale nonprofit claim found)");
+    }
     if (missing.length > 0) {
       return {
         name: "Resume page",
@@ -394,12 +399,13 @@ async function main(): Promise<void> {
     checkResumePage(),
     checkChatApiValidation(),
     checkResumeHash(),
-    checkDownload("PDF", `${RESUME_FILE_BASE}.pdf`, "application/pdf", 10),
+    checkDownload("PDF", `${RESUME_FILE_BASE}.pdf`, "application/pdf", 10, "%PDF-"),
     checkDownload(
       "DOCX",
       `${RESUME_FILE_BASE}.docx`,
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       5,
+      "PK\x03\x04",
     ),
     checkHttpsRedirect(),
     checkSecurityHeaders(),

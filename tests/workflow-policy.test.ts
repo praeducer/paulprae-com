@@ -8,7 +8,9 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
+import { spawnSync } from "child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import os from "os";
 import path from "path";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), ".github/workflows", f), "utf8");
@@ -90,6 +92,71 @@ describe("deploy.yml trust gate", () => {
 
   it("checks out the verified CI head sha only", () => {
     expect(deploy).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+  });
+});
+
+/** Extract a step's multi-line `run: |` script exactly as GitHub executes it. */
+function stepScript(name: string): string {
+  const step = deploy.split(/^ {6}- /m).find((s) => s.startsWith(`name: ${name}\n`));
+  const body = step?.match(/^ {8}run: \|\n((?: {10}.*\n|\s*\n)+)/m)?.[1];
+  if (!body) throw new Error(`run script for step "${name}" not found`);
+  return body.replace(/^ {10}/gm, "");
+}
+
+describe("deploy.yml preview step", () => {
+  const TOKEN = "stub-token-value";
+
+  function runWithStubCli(cli: string) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "deploy-step-"));
+    try {
+      const output = path.join(dir, "github-output");
+      writeFileSync(output, "");
+      writeFileSync(path.join(dir, "vercel"), `#!/bin/bash\n${cli}\n`);
+      chmodSync(path.join(dir, "vercel"), 0o755);
+      const result = spawnSync("bash", ["-e", "-c", stepScript("Deploy preview")], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env.PATH}`,
+          GITHUB_OUTPUT: output,
+          VERCEL_TOKEN: TOKEN,
+          VERCEL_ORG_ID: "team_stub",
+        },
+      });
+      return { ...result, githubOutput: readFileSync(output, "utf8") };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("prints the CLI diagnostic and preserves its exit code on failure", () => {
+    const r = runWithStubCli('echo "from stdout"; echo "token is not valid" >&2; exit 7');
+    expect(r.status).toBe(7);
+    expect(r.stdout).toContain("from stdout");
+    expect(r.stdout).toContain("token is not valid");
+    expect(r.githubOutput).toBe("");
+  });
+
+  it("publishes the deployment URL on success", () => {
+    const r = runWithStubCli('echo "https://paulprae-abc.vercel.app"');
+    expect(r.status).toBe(0);
+    expect(r.githubOutput).toBe("url=https://paulprae-abc.vercel.app\n");
+  });
+
+  it("fails when the CLI succeeds without a deployment URL", () => {
+    expect(runWithStubCli('echo "done"').status).toBe(1);
+  });
+
+  it("passes the token by environment, never as an argument", () => {
+    const r = runWithStubCli('echo "args: $*"; exit 1');
+    expect(r.stdout).toContain("args: deploy");
+    expect(r.stdout).not.toContain(TOKEN);
+    expect(deploy).not.toContain("--token");
+  });
+
+  it("pins the CLI version and bounds the job", () => {
+    expect(deploy).toMatch(/npm i -g vercel@\d+\.\d+\.\d+$/m);
+    expect(deploy).toMatch(/^ {4}timeout-minutes: \d+$/m);
   });
 });
 

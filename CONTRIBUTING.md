@@ -8,13 +8,13 @@ See [README.md — Getting Started](README.md#getting-started) for setup instruc
 
 ## Environments
 
-| Environment       | Branch           | URL                                  | Deploys on                                      |
-| ----------------- | ---------------- | ------------------------------------ | ----------------------------------------------- |
-| Local dev         | any              | `localhost:3000`                     | `npm run dev`                                   |
-| Preview / Staging | manual on branch | `<deployment>.vercel.app`            | manual `vercel deploy` (or workflow extension)  |
-| Production        | `main`           | [paulprae.com](https://paulprae.com) | merge/push to `main` after CI + Deploy workflow |
+| Environment       | Branch        | URL                                  | Deploys on                            |
+| ----------------- | ------------- | ------------------------------------ | ------------------------------------- |
+| Local dev         | any           | `localhost:3000`                     | `npm run dev`                         |
+| Preview / Staging | any PR branch | `<deployment>.vercel.app`            | push, via the Vercel Git integration  |
+| Production        | `main`        | [paulprae.com](https://paulprae.com) | merge/push to `main` (see note below) |
 
-Production deployment is managed by GitHub Actions (`ci.yml` then `deploy.yml`). PR preview deployment is not automatic in the current workflow set.
+The Vercel Git integration deploys PR previews and production. The GitHub Actions Deploy workflow (`ci.yml` then `deploy.yml`) also targets production; see [Release Paths](docs/devops.md#release-paths).
 
 ## Branching Strategy (GitHub Flow)
 

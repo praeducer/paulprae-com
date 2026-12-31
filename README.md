@@ -143,7 +143,7 @@ The chat API includes multiple defense layers documented in [`docs/security.md`]
 
 ## Deployment
 
-Deploys through GitHub Actions — [Vercel Git integration is not used](https://vercel.com/docs/deployments/git):
+Two paths currently act on `main`: the [Vercel Git integration](https://vercel.com/docs/deployments/git) publishes production directly, and the GitHub Actions Deploy workflow is designed to do the same after CI. See [docs/devops.md](docs/devops.md#release-paths). The Actions path:
 
 ```
 Push to main → CI: lint, format, test, build, validate
@@ -153,7 +153,7 @@ Push to main → CI: lint, format, test, build, validate
 | Environment | URL                                  | Trigger                          |
 | ----------- | ------------------------------------ | -------------------------------- |
 | Local       | `localhost:3000`                     | `npm run dev`                    |
-| Preview     | `*.vercel.app`                       | CI passes → deploy workflow      |
+| Preview     | `*.vercel.app`                       | PR push → Vercel Git integration |
 | Production  | [paulprae.com](https://paulprae.com) | Smoke test passes → auto-promote |
 
 AI generation runs locally. Vercel only runs `next build` against committed files — no API key needed in the build step.

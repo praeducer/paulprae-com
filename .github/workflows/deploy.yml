@@ -25,6 +25,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
@@ -56,15 +57,24 @@ jobs:
         run: npm run build
 
       - name: Install Vercel CLI
-        run: npm i -g vercel@latest
+        # Pinned so a CLI release cannot change deploy behavior unreviewed.
+        run: npm i -g vercel@69.10.0
 
       - name: Deploy preview
         id: preview
         run: |
           # Deploy to Vercel (builds remotely — no --prebuilt needed)
           # --scope required: VERCEL_ORG_ID env var is not picked up by all CLI subcommands
-          OUTPUT=$(vercel deploy --yes --scope="${VERCEL_ORG_ID}" --token="${VERCEL_TOKEN}" 2>&1)
-          echo "$OUTPUT"
+          # The CLI reads VERCEL_TOKEN from env, which keeps it out of process arguments.
+          # Capture the status explicitly: under `bash -e` a bare failing assignment
+          # exits before the output is printed, hiding why the deploy failed.
+          STATUS=0
+          OUTPUT=$(vercel deploy --yes --scope="${VERCEL_ORG_ID}" 2>&1) || STATUS=$?
+          printf '%s\n' "$OUTPUT"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::vercel deploy failed with exit code $STATUS (CLI output above)"
+            exit "$STATUS"
+          fi
           DEPLOY_URL=$(echo "$OUTPUT" | grep -oP 'https://[^\s]+\.vercel\.app' | head -1)
           if [ -z "$DEPLOY_URL" ]; then
             echo "::error::Failed to extract deployment URL from Vercel output"
@@ -85,7 +95,7 @@ jobs:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
       - name: Promote to production
-        run: vercel promote "${{ steps.preview.outputs.url }}" --yes --scope="${VERCEL_ORG_ID}" --token="${VERCEL_TOKEN}"
+        run: vercel promote "${{ steps.preview.outputs.url }}" --yes --scope="${VERCEL_ORG_ID}"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

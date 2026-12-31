@@ -18,26 +18,41 @@ Two GitHub Actions workflows manage the pipeline:
 
 The Deploy workflow uses `workflow_run` to trigger only after CI succeeds on `main`. This prevents deploying broken builds.
 
+## Release Paths
+
+Two independent paths currently act on every push to `main`:
+
+1. **Vercel Git integration** builds and publishes production immediately, without waiting for CI on `main`. It also builds PR previews.
+2. **Deploy workflow** waits for CI, deploys a preview, smoke-tests it, then promotes it.
+
+When both work, production is published twice per merge. Keep one. Choosing requires a deliberate change to Vercel or workflow settings:
+
+- **Git integration only:** require the GitHub `ci` check through Vercel [Deployment Checks](https://vercel.com/docs/deployment-checks), and reduce `deploy.yml` to a post-deploy smoke test. No long-lived `VERCEL_TOKEN` is needed.
+- **Deploy workflow only:** set `git.deploymentEnabled` to `false` for `main` in `vercel.json`. This keeps the smoke test before promotion but needs a valid `VERCEL_TOKEN`.
+
+If the "Deploy preview" step reports that the token is not valid, create a new token at [vercel.com/account/tokens](https://vercel.com/account/tokens) and update the `VERCEL_TOKEN` Actions secret.
+
 ## Required Secrets
 
 Configure these in GitHub repo Settings → Secrets and variables → Actions:
 
-| Secret              | Source                                                         | Used by  |
-| ------------------- | -------------------------------------------------------------- | -------- |
-| `VERCEL_TOKEN`      | [vercel.com/account/tokens](https://vercel.com/account/tokens) | Deploy   |
-| `VERCEL_ORG_ID`     | `.vercel/project.json` → `orgId`                               | Deploy   |
-| `VERCEL_PROJECT_ID` | `.vercel/project.json` → `projectId`                           | Deploy   |
-| `ANTHROPIC_API_KEY` | [console.anthropic.com](https://console.anthropic.com/)        | Pipeline |
+| Secret                            | Source                                                         | Used by  |
+| --------------------------------- | -------------------------------------------------------------- | -------- |
+| `VERCEL_TOKEN`                    | [vercel.com/account/tokens](https://vercel.com/account/tokens) | Deploy   |
+| `VERCEL_ORG_ID`                   | `.vercel/project.json` → `orgId`                               | Deploy   |
+| `VERCEL_PROJECT_ID`               | `.vercel/project.json` → `projectId`                           | Deploy   |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel project → Settings → Deployment Protection              | Deploy   |
+| `ANTHROPIC_API_KEY`               | [console.anthropic.com](https://console.anthropic.com/)        | Pipeline |
 
 ## Smoke Tests
 
 After every deployment, the smoke test (`scripts/smoke-test.ts`, run via `npm run smoke`) verifies:
 
 1. Homepage returns 200 with expected content ("Paul Prae", "AI Career Assistant")
-2. Resume page returns 200 with expected content ("Paul Prae", "Professional Summary")
+2. Resume page returns 200 with expected content ("Paul Prae", "Professional Summary", current employer, Modular Earth wording)
 3. Resume MD download hash matches the local committed file
-4. PDF download returns 200, correct content-type, size > 10 KB
-5. DOCX download returns 200, correct content-type, size > 5 KB
+4. PDF download returns 200, correct content-type and file signature, size > 10 KB
+5. DOCX download returns 200, correct content-type and file signature, size > 5 KB
 6. HTTP → HTTPS redirect works
 7. Security headers present (HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy)
 
@@ -127,7 +142,7 @@ The workflow also runs on a monthly schedule (1st of each month at 9 AM UTC) to 
 - **Build command:** `npm run build`
 - **Output directory:** `.next/` (managed by Vercel)
 - **Compute:** Fluid Compute (Pro plan) — streaming AI responses via `/api/chat`
-- **Deploy:** GitHub Actions Deploy workflow handles deployments (Vercel Git integration is not used).
+- **Deploy:** Vercel Git integration and the GitHub Actions Deploy workflow both target production (see [Release Paths](#release-paths)).
 
 ## Monitoring
 
