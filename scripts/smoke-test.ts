@@ -40,8 +40,8 @@ const BASE_URL = (process.env.SMOKE_TEST_URL || "https://paulprae.com").replace(
 /**
  * Vercel Deployment Protection bypass secret.
  * When set, all requests include x-vercel-protection-bypass header so CI
- * can smoke-test protected preview deployments. Set via
- * VERCEL_AUTOMATION_BYPASS_SECRET GitHub secret → deploy.yml env.
+ * or a developer can smoke-test protected preview deployments. Not needed for
+ * production.
  * See: https://vercel.com/docs/security/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-for-automation
  */
 const VERCEL_BYPASS_SECRET = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";

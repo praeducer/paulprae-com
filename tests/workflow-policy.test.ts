@@ -1,8 +1,8 @@
 /**
- * Workflow policy — the privileged deploy workflow must only run for a
+ * Workflow policy — the post-deploy smoke workflow must only run for a
  * successful CI run that originated from a push to main in this repository.
  *
- * deploy.yml is parsed as text (no YAML dependency); the job-level `if`
+ * production-smoke.yml is parsed as text (no YAML dependency); the job-level `if`
  * expression is evaluated with a deliberately tiny `&&` / `==` evaluator that
  * throws on any other syntax, so the policy cannot silently drift.
  */
@@ -14,7 +14,7 @@ import os from "os";
 import path from "path";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), ".github/workflows", f), "utf8");
-const deploy = read("deploy.yml");
+const smoke = read("production-smoke.yml");
 const ci = read("ci.yml");
 
 type Run = {
@@ -26,9 +26,9 @@ type Run = {
 
 const REPO = "praeducer/paulprae-com";
 
-function deployCondition(): string {
-  const m = deploy.match(/^ {4}if:\s*(>-|\|)?\s*\n?([\s\S]*?)\n {4}\S+:/m);
-  if (!m) throw new Error("deploy job `if:` not found");
+function smokeCondition(): string {
+  const m = smoke.match(/^ {4}if:\s*(>-|\|)?\s*\n?([\s\S]*?)\n {4}\S+:/m);
+  if (!m) throw new Error("smoke job `if:` not found");
   return m[2]
     .replace(/^\s*\$\{\{/, "")
     .replace(/\}\}\s*$/, "")
@@ -48,9 +48,9 @@ function evaluate(run: Run): boolean {
     const t = tok.trim();
     if (/^'[^']*'$/.test(t)) return t.slice(1, -1);
     if (t in ctx) return ctx[t];
-    throw new Error(`unsupported operand in deploy condition: ${t}`);
+    throw new Error(`unsupported operand in smoke condition: ${t}`);
   };
-  return deployCondition()
+  return smokeCondition()
     .split("&&")
     .every((clause) => {
       const parts = clause.split("==");
@@ -66,7 +66,7 @@ const good: Run = {
   head_repository: { full_name: REPO },
 };
 
-describe("deploy.yml trust gate", () => {
+describe("production-smoke.yml trust gate", () => {
   it("allows a successful CI push run on main from this repository", () => {
     expect(evaluate(good)).toBe(true);
   });
@@ -86,77 +86,89 @@ describe("deploy.yml trust gate", () => {
   });
 
   it("keeps the workflow_run trigger scoped to CI on main", () => {
-    expect(deploy).toMatch(/workflow_run:\s*\n\s*workflows: \["CI"\]\s*\n\s*branches: \[main\]/);
-    expect(deploy).not.toContain("pull_request_target");
+    expect(smoke).toMatch(/workflow_run:\s*\n\s*workflows: \["CI"\]\s*\n\s*branches: \[main\]/);
+    expect(smoke).not.toContain("pull_request_target");
   });
 
   it("checks out the verified CI head sha only", () => {
-    expect(deploy).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+    expect(smoke).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
   });
 });
 
 /** Extract a step's multi-line `run: |` script exactly as GitHub executes it. */
 function stepScript(name: string): string {
-  const step = deploy.split(/^ {6}- /m).find((s) => s.startsWith(`name: ${name}\n`));
+  const step = smoke.split(/^ {6}- /m).find((s) => s.startsWith(`name: ${name}\n`));
   const body = step?.match(/^ {8}run: \|\n((?: {10}.*\n|\s*\n)+)/m)?.[1];
   if (!body) throw new Error(`run script for step "${name}" not found`);
   return body.replace(/^ {10}/gm, "");
 }
 
-describe("deploy.yml preview step", () => {
-  const TOKEN = "stub-token-value";
-
-  function runWithStubCli(cli: string) {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "deploy-step-"));
+describe("production-smoke.yml deployment wait", () => {
+  /** Run the real step against a stub `gh`; `statuses` is what the status lookup prints. */
+  function runWithStubGh(opts: { id: string; statuses: string }) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "smoke-step-"));
     try {
-      const output = path.join(dir, "github-output");
-      writeFileSync(output, "");
-      writeFileSync(path.join(dir, "vercel"), `#!/bin/bash\n${cli}\n`);
-      chmodSync(path.join(dir, "vercel"), 0o755);
-      const result = spawnSync("bash", ["-e", "-c", stepScript("Deploy preview")], {
+      const stub = `#!/bin/bash
+case "$2" in
+  */statuses) ${opts.statuses} ;;
+  *) echo "${opts.id}" ;;
+esac
+`;
+      writeFileSync(path.join(dir, "gh"), stub);
+      chmodSync(path.join(dir, "gh"), 0o755);
+      return spawnSync("bash", ["-e", "-c", stepScript("Wait for Vercel production deployment")], {
         encoding: "utf8",
         env: {
           ...process.env,
           PATH: `${dir}:${process.env.PATH}`,
-          GITHUB_OUTPUT: output,
-          VERCEL_TOKEN: TOKEN,
-          VERCEL_ORG_ID: "team_stub",
+          REPO,
+          SHA: "abc123",
+          ATTEMPTS: "2",
+          INTERVAL_SECONDS: "0",
         },
       });
-      return { ...result, githubOutput: readFileSync(output, "utf8") };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 
-  it("prints the CLI diagnostic and preserves its exit code on failure", () => {
-    const r = runWithStubCli('echo "from stdout"; echo "token is not valid" >&2; exit 7');
-    expect(r.status).toBe(7);
-    expect(r.stdout).toContain("from stdout");
-    expect(r.stdout).toContain("token is not valid");
-    expect(r.githubOutput).toBe("");
+  it("continues once Vercel reports success", () => {
+    expect(runWithStubGh({ id: "1", statuses: "echo success" }).status).toBe(0);
   });
 
-  it("publishes the deployment URL on success", () => {
-    const r = runWithStubCli('echo "https://paulprae-abc.vercel.app"');
-    expect(r.status).toBe(0);
-    expect(r.githubOutput).toBe("url=https://paulprae-abc.vercel.app\n");
+  it.each(["failure", "error"])("fails at once when Vercel reports %s", (state) => {
+    const r = runWithStubGh({ id: "1", statuses: `echo ${state}` });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain(`'${state}'`);
+    expect(r.stdout).not.toContain("Attempt 2/2");
   });
 
-  it("fails when the CLI succeeds without a deployment URL", () => {
-    expect(runWithStubCli('echo "done"').status).toBe(1);
+  it("times out with an error when no deployment is reported", () => {
+    const r = runWithStubGh({ id: "", statuses: "echo success" });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain("Attempt 2/2: not reported yet");
+    expect(r.stdout).toContain("did not report a successful production deployment");
   });
 
-  it("passes the token by environment, never as an argument", () => {
-    const r = runWithStubCli('echo "args: $*"; exit 1');
-    expect(r.stdout).toContain("args: deploy");
-    expect(r.stdout).not.toContain(TOKEN);
-    expect(deploy).not.toContain("--token");
+  it("shows API errors and keeps polling instead of passing", () => {
+    const r = runWithStubGh({ id: "1", statuses: 'echo "HTTP 502" >&2; exit 1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("HTTP 502");
+    expect(r.stdout).toContain("Attempt 2/2");
+  });
+});
+
+describe("single release path", () => {
+  it("never deploys and holds no Vercel credentials", () => {
+    const secrets = [...smoke.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
+    expect(new Set(secrets)).toEqual(new Set(["GITHUB_TOKEN"]));
+    expect(smoke).not.toMatch(/\bvercel (deploy|promote|--prod)\b/);
+    expect(smoke).toMatch(/^ {4}timeout-minutes: \d+$/m);
   });
 
-  it("pins the CLI version and bounds the job", () => {
-    expect(deploy).toMatch(/npm i -g vercel@\d+\.\d+\.\d+$/m);
-    expect(deploy).toMatch(/^ {4}timeout-minutes: \d+$/m);
+  it("scopes concurrency to the gated job so a rejected run cannot cancel a real one", () => {
+    expect(smoke).toMatch(/^ {4}concurrency:$/m);
+    expect(smoke).not.toMatch(/^concurrency:/m);
   });
 });
 
