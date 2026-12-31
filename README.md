@@ -1,7 +1,7 @@
 # paulprae.com
 
 [![CI](https://github.com/praeducer/paulprae-com/actions/workflows/ci.yml/badge.svg)](https://github.com/praeducer/paulprae-com/actions/workflows/ci.yml)
-[![Deploy](https://github.com/praeducer/paulprae-com/actions/workflows/deploy.yml/badge.svg)](https://github.com/praeducer/paulprae-com/actions/workflows/deploy.yml)
+[![Production Smoke](https://github.com/praeducer/paulprae-com/actions/workflows/production-smoke.yml/badge.svg)](https://github.com/praeducer/paulprae-com/actions/workflows/production-smoke.yml)
 
 An AI career platform at [paulprae.com](https://paulprae.com). Recruiters chat with a Claude-powered career assistant, explore a structured resume, and request tailored resumes for specific roles — all grounded in real career data.
 
@@ -143,18 +143,19 @@ The chat API includes multiple defense layers documented in [`docs/security.md`]
 
 ## Deployment
 
-Deploys through GitHub Actions — [Vercel Git integration is not used](https://vercel.com/docs/deployments/git):
+The [Vercel Git integration](https://vercel.com/docs/deployments/git) is the only thing that deploys. GitHub Actions tests the code and checks the live site afterwards. See [docs/devops.md](docs/devops.md).
 
 ```
 Push to main → CI: lint, format, test, build, validate
-             → Deploy: preview → smoke test → promote to production
+             → Vercel: build and publish production
+             → Production Smoke: check the live site once both finish
 ```
 
 | Environment | URL                                  | Trigger                          |
 | ----------- | ------------------------------------ | -------------------------------- |
 | Local       | `localhost:3000`                     | `npm run dev`                    |
-| Preview     | `*.vercel.app`                       | CI passes → deploy workflow      |
-| Production  | [paulprae.com](https://paulprae.com) | Smoke test passes → auto-promote |
+| Preview     | `*.vercel.app`                       | PR push → Vercel Git integration |
+| Production  | [paulprae.com](https://paulprae.com) | Push to `main` → Vercel          |
 
 AI generation runs locally. Vercel only runs `next build` against committed files — no API key needed in the build step.
 
